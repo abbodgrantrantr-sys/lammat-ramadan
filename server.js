@@ -1,11 +1,11 @@
-const express=require('express'),http=require('http'),crypto=require('crypto');
+const baloot=require('./baloot'),express=require('express'),http=require('http'),crypto=require('crypto');
 const app=express(),srv=http.createServer(app),io=require('socket.io')(srv);
 app.use(express.static(__dirname+'/public'));
 const rooms=new Map(), JUMPS={4:14,9:31,21:42,28:84,51:67,71:91,80:99,17:7,54:34,62:19,64:60,87:24,93:73,95:75,98:79};
 const clean=(s,n)=>String(s??'').trim().slice(0,n);
 function view(r){return{game:r.game,chain:r.chain,stock:r.stock?.length,note:r.note,code:r.code,isPublic:r.isPublic,host:r.host,started:r.started,turn:r.turn,winner:r.winner,last:r.last,
   players:r.players.map(p=>({id:p.id,name:p.name,pos:p.pos,score:p.score||0,count:p.hand?.length||0,online:!!p.sid}))}}
-const push=r=>r.players.forEach(p=>p.sid&&io.to(p.sid).emit('room',{...view(r),hand:p.hand||[]}));
+const push=r=>r.players.forEach(p=>p.sid&&io.to(p.sid).emit('room',{...view(r),hand:p.hand||[],bal:baloot.view(r,r.players.indexOf(p))}));
 const fits=(r,t)=>!r.chain.length?(!r.open||String(t)===String(r.open)):[r.chain[0][0],r.chain.at(-1)[1]].some(e=>t.includes(e));
 const pips=p=>p.hand.reduce((n,t)=>n+t[0]+t[1],0);
 function deal(r){
@@ -24,6 +24,7 @@ function endRound(r,w){
 function remove(r,p){
   const i=r.players.indexOf(p); if(i<0)return;
   r.players.splice(i,1); clearTimeout(p.timer);
+  if(r.game==='baloot'){if(r.started)r.note='خرج لاعب، أُلغيت الجولة';r.started=false;r.b=null;r.players.forEach(x=>x.hand=null)}
   if(r.started&&p.hand)r.stock.push(...p.hand);
   p.hand=null;
   if(!r.players.length)return rooms.delete(r.code);
@@ -51,7 +52,7 @@ io.on('connection',s=>{
     const name=clean(d.name,20),key=clean(d.key,64);
     if(!name||key.length<16)return cb({error:'اكتب اسمك أولاً'});
     let r;
-    const game=d.game==='domino'?'domino':'snakes';
+    const game=['domino','baloot'].includes(d.game)?d.game:'snakes';
     if(d.mode==='join')r=rooms.get(clean(d.code,6).toUpperCase());
     if(d.mode==='random')r=[...rooms.values()].find(x=>x.isPublic&&x.game===game&&!x.started&&x.players.length<4);
     if(d.mode==='create'||(d.mode==='random'&&!r)){
@@ -63,7 +64,8 @@ io.on('connection',s=>{
     enter(r,name,key,cb);
   });
   s.on('start',()=>{
-    if(!room||room.host!==me.id||room.started||room.players.length<2)return;
+    if(!room||room.host!==me.id||room.started||room.players.length<(room.game==='baloot'?4:2))return;
+    if(room.game==='baloot'){baloot.start(room);return push(room)}
     const over=room.winner;room.players.forEach(p=>{p.pos=0;if(over)p.score=0});Object.assign(room,{started:true,turn:0,winner:null,last:null});
     if(room.game==='domino')deal(room);push(room);
   });
@@ -96,6 +98,9 @@ io.on('connection',s=>{
     if(!room.stock.length&&!room.players.some(p=>p.hand.some(x=>fits(room,x))))endRound(room);
     push(room);
   });
+  const seat=()=>room?.game==='baloot'?room.players.indexOf(me):-1;
+  s.on('bid',d=>{const i=seat();if(i>=0&&d){baloot.bid(room,i,d.choice,d.suit);push(room)}});
+  s.on('card',n=>{const i=seat();if(i>=0){baloot.play(room,i,n);push(room)}});
   s.on('chat',t=>{
     t=clean(t,300);if(!room||!t||Date.now()-lastMsg<500)return;lastMsg=Date.now();
     io.to(room.code).emit('chat',{name:me.name,text:t});
