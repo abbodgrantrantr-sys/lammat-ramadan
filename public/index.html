@@ -16,24 +16,28 @@ button{cursor:pointer;background:var(--gold);color:var(--night);font-weight:700}
 .c{aspect-ratio:1;font-size:clamp(8px,2vw,12px);background:#f3e7cc18;position:relative;overflow:hidden;text-align:center}.c:nth-child(odd){background:#e0b35433}
 .c b{display:block;font-size:clamp(10px,3vw,20px);line-height:1}
 .pick{flex:1;min-width:140px;background:#0005;color:var(--beige);font-size:1.2rem}.pick.on{background:var(--gold);color:var(--night)}
-#board{display:block!important;background:#5a3416;padding:8px;border-radius:10px;max-width:640px;margin:auto}#board svg{display:block;width:100%}
+#board:not([hidden]){display:block!important;background:#5a3416;padding:8px;border-radius:10px;max-width:640px;margin:auto}#board svg{display:block;width:100%}
 .felt{background:#14653f;border:10px solid #5a3416;border-radius:16px;padding:12px;min-height:170px;display:flex;flex-wrap:wrap;direction:ltr;align-items:center;justify-content:center;gap:2px}
 .t{display:inline-flex;background:#fbf6e9;border-radius:6px;box-shadow:0 3px 0 #b9ad8d;padding:2px}
 .v{flex-direction:column}.h{flex-direction:row}
 .half{display:grid;grid-template:repeat(3,7px)/repeat(3,7px);padding:3px}.half+.half{border:1px solid #555}.h .half+.half{border-width:0 0 0 2px}.v .half+.half{border-width:2px 0 0}
 .half i{border-radius:50%;margin:1px}.half i.d{background:#151515}
 #hand .t{cursor:pointer}#hand .sel{outline:3px solid var(--gold)}#hand{direction:ltr;justify-content:center;min-height:56px}
+.card{display:inline-block;position:relative;width:52px;height:76px;background:#fffdf7;border-radius:7px;border:1px solid #999;box-shadow:0 2px 5px #0008;color:#111;direction:ltr;flex:none}
+.card.red{color:#c4161c}.card small{position:absolute;top:2px;left:4px;font-weight:700;line-height:1;text-align:center}.card b{position:absolute;inset:18px 0 0;text-align:center;font-size:30px;line-height:52px}
+#mine{direction:ltr;justify-content:center}#mine .card{cursor:pointer}#mine .off{filter:brightness(.6)}
+#mat{display:grid;grid-template:repeat(3,86px)/repeat(3,1fr);direction:ltr;place-items:center;text-align:center}
 #log{height:180px;overflow:auto;overflow-wrap:anywhere}
 </style></head><body><main>
 <header><span class="lamp">🏮</span> 🌙 <span class="lamp">🏮</span><h1>لَمّة رمضان</h1><p>جمعتنا تحلى بلمّتنا</p></header>
 <p id="msg" role="status"></p>
-<section id="home"><h2>اختر اللعبة</h2><div class="row"><button class="pick on" data-g="snakes">🐍 السلم والثعبان</button><button class="pick" data-g="domino">🁫 الضومنة</button></div>
+<section id="home"><h2>اختر اللعبة</h2><div class="row"><button class="pick on" data-g="snakes">🐍 السلم والثعبان</button><button class="pick" data-g="domino">🁫 الضومنة</button><button class="pick" data-g="baloot">🂡 البلوت</button></div>
 <div class="row"><input id="name" maxlength="20" placeholder="اسمك"></div>
 <div class="row"><button data-m="create">إنشاء غرفة خاصة</button><button data-m="public">إنشاء غرفة عامة</button><button data-m="random">العب مع عشوائيين</button></div>
 <div class="row"><input id="code" maxlength="6" placeholder="رمز الغرفة"><button data-m="join">انضم بالرمز</button></div></section>
 <div id="room" hidden>
 <section><div class="row"><span>رمز الغرفة: <b id="rc"></b></span><button id="copy">نسخ</button><button id="leave">مغادرة</button></div><div id="players"></div>
-<div class="row"><button id="start">ابدأ اللعبة</button><button id="roll">🎲 ارمِ النرد</button><span id="status"></span></div><div id="board"></div><div id="domino"><div class="felt" id="table"></div><div class="row" id="hand"></div><div class="row"><button id="left">العب يسار</button><button id="right">العب يمين</button><button id="draw">اسحب / مرّر</button></div></div></section>
+<div class="row"><button id="start">ابدأ اللعبة</button><button id="roll">🎲 ارمِ النرد</button><span id="status"></span></div><div id="board"></div><div id="baloot"><p id="binfo"></p><div class="felt" style="display:block"><div id="mat"></div></div><div class="row" id="bids"></div><div class="row" id="mine"></div></div><div id="domino"><div class="felt" id="table"></div><div class="row" id="hand"></div><div class="row"><button id="left">العب يسار</button><button id="right">العب يمين</button><button id="draw">اسحب / مرّر</button></div></div></section>
 <section><div id="log"></div><div class="row" id="quick"></div><form class="row" id="f"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button>إرسال</button></form></section>
 </div></main><script src="/socket.io/socket.io.js"></script><script>
 const $=id=>document.getElementById(id),io_=io();
@@ -59,10 +63,10 @@ io_.on('room',r=>{
   $('players').replaceChildren(...r.players.map((p,i)=>{
     const d=el('div',`${colors[i]} ${p.name} (${p.pos})${p.id===r.host?' 👑':''}${p.online?'':' غير متصل'} `);
     if(host&&p.id!==you){const b=el('button','طرد');b.onclick=()=>io_.emit('kick',p.id);d.append(b)}return d}));
-  last=r;const snake=r.game==='snakes';$('board').hidden=!snake;$('domino').hidden=snake;
-  if(snake)$('board').innerHTML=drawBoard(r.players);else drawDomino(r);
+  last=r;const snake=r.game==='snakes';$('board').hidden=!snake;$('domino').hidden=r.game!=='domino';$('baloot').hidden=r.game!=='baloot';
+  if(snake)$('board').innerHTML=drawBoard(r.players);else if(r.game==='domino')drawDomino(r);else drawBaloot(r);
   const cur=r.players[r.turn];
-  $('start').hidden=!host||r.started;$('start').disabled=r.players.length<2;$('roll').hidden=!r.started||!snake;$('roll').disabled=cur?.id!==you;
+  $('start').hidden=!host||r.started;$('start').disabled=r.players.length<(r.game==='baloot'?4:2);$('roll').hidden=!r.started||!snake;$('roll').disabled=cur?.id!==you;
   $('status').textContent=r.winner?`🎉 الفائز: ${r.winner}`:!r.started&&r.note?r.note:r.started?`الدور: ${cur.name}${r.last?` — ${r.last.name} رمى ${r.last.n}${r.last.jump?(r.last.jump==='up'?' 🪜':' 🐍'):''}`:''}`:'بانتظار صاحب الغرفة (لاعبان على الأقل)';
 });
 const xy=n=>{const row=Math.floor((n-1)/10),c=(n-1)%10;return[(row%2?9-c:c)*10+5,95-row*10]};
@@ -96,6 +100,24 @@ function drawDomino(r){
 }
 const play=side=>{if(sel===null)return $('msg').textContent='اختر قطعة أولاً';$('msg').textContent='';io_.emit('play',{i:sel,side})};
 $('left').onclick=()=>play('L');$('right').onclick=()=>play('R');$('draw').onclick=()=>io_.emit('draw');
+const S=['♠','♥','♣','♦'],R=['7','8','9','10','J','Q','K','A'];
+function card([s,n]){const c=el('span','');c.className='card'+(s%2?' red':'');const k=el('small',R[n]);k.append(el('div',S[s]));c.append(k,el('b',n>3&&n<7?'♛':S[s]));return c}
+function drawBaloot(r){
+  const b=r.bal,me=r.players.findIndex(p=>p.id===you),mine=r.started&&r.players[r.turn]?.id===you;
+  const cells=Array.from({length:9},()=>el('div',''));
+  r.players.forEach((p,i)=>{const at=[7,5,1,3][(i-me+4)%4];cells[at].append(el('div',p.name+(r.started&&i===r.turn?' ⏳':'')));
+    const x=b&&(b.trick.length?b.trick:b.last).find(t=>t.seat===i);if(x)cells[at].replaceChildren(card(x.c))});
+  if(b?.phase==='bid')cells[4].append(card(b.up));
+  $('mat').replaceChildren(...cells);$('bids').replaceChildren();
+  $('mine').replaceChildren(...r.hand.map((c,i)=>{const e=card(c),ok=b?.legal.includes(i);if(mine&&b.phase==='play'&&!ok)e.classList.add('off');if(ok)e.onclick=()=>io_.emit('card',i);return e}));
+  if(!b)return $('binfo').textContent='البلوت تحتاج 4 لاعبين';
+  $('binfo').textContent=`فريق ١ (${r.players[0]?.name} و${r.players[2]?.name||''}): ${b.sc[0]} | فريق ٢: ${b.sc[1]}`+(b.mode?` | ${b.mode==='sun'?'صن':'حكم '+S[b.trump]} — المشتري ${r.players[b.buyer]?.name}`:'');
+  if(mine&&b.phase==='bid'){
+    const add=(t,d)=>{const x=el('button',t);x.onclick=()=>io_.emit('bid',d);$('bids').append(x)};
+    if(!b.mode)for(const s of b.round===1?[b.up[0]]:[0,1,2,3].filter(s=>s!==b.up[0]))add('حكم '+S[s],{choice:'hokm',suit:s});
+    add('صن',{choice:'sun'});add(b.round===1?'بس':'ولا',{choice:'pass'});
+  }
+}
 io_.on('chat',m=>{$('log').append(el('div',`${m.name}: ${m.text}`));$('log').scrollTop=1e9});
 ['هلا والله!','يلا نبدأ!','كفو!','يا سلام!','مبروك!','ههههه!','عيد مبارك!'].forEach(t=>{const b=el('button',t);b.onclick=()=>io_.emit('chat',t);$('quick').append(b)});
 $('f').onsubmit=e=>{e.preventDefault();io_.emit('chat',$('text').value);$('text').value=''};
