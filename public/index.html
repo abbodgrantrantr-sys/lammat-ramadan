@@ -29,8 +29,8 @@ button{cursor:pointer;background:var(--gold);color:var(--night);font-weight:700}
 <section><div id="log"></div><div class="row" id="quick"></div><form class="row" id="f"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button>إرسال</button></form></section>
 </div></main><script src="/socket.io/socket.io.js"></script><script>
 const $=id=>document.getElementById(id),io_=io();
-let you,code=sessionStorage.code,key=sessionStorage.key||[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16)).join('');
-sessionStorage.key=key;$('name').value=sessionStorage.name||'';
+let you,code=sessionStorage.code,key=sessionStorage.pid||[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16)).join('');
+sessionStorage.pid=key;$('name').value=sessionStorage.name||'';
 const el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e};
 function enter(mode){
   io_.emit('enter',{mode:mode==='public'?'create':mode,isPublic:mode==='public',name:$('name').value,key,code:code&&mode==='join'&&!$('code').value?code:$('code').value},r=>{
