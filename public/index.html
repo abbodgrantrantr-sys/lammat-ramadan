@@ -15,30 +15,40 @@ button{cursor:pointer;background:var(--gold);color:var(--night);font-weight:700}
 #board{display:grid;grid-template-columns:repeat(10,1fr);direction:ltr;gap:2px}
 .c{aspect-ratio:1;font-size:clamp(8px,2vw,12px);background:#f3e7cc18;position:relative;overflow:hidden;text-align:center}.c:nth-child(odd){background:#e0b35433}
 .c b{display:block;font-size:clamp(10px,3vw,20px);line-height:1}
+.pick{flex:1;min-width:140px;background:#0005;color:var(--beige);font-size:1.2rem}.pick.on{background:var(--gold);color:var(--night)}
+#board{display:block!important;background:#5a3416;padding:8px;border-radius:10px;max-width:640px;margin:auto}#board svg{display:block;width:100%}
+.felt{background:#14653f;border:10px solid #5a3416;border-radius:16px;padding:12px;min-height:170px;display:flex;flex-wrap:wrap;direction:ltr;align-items:center;justify-content:center;gap:2px}
+.t{display:inline-flex;background:#fbf6e9;border-radius:6px;box-shadow:0 3px 0 #b9ad8d;padding:2px}
+.v{flex-direction:column}.h{flex-direction:row}
+.half{display:grid;grid-template:repeat(3,7px)/repeat(3,7px);padding:3px}.half+.half{border:1px solid #555}.h .half+.half{border-width:0 0 0 2px}.v .half+.half{border-width:2px 0 0}
+.half i{border-radius:50%;margin:1px}.half i.d{background:#151515}
+#hand .t{cursor:pointer}#hand .sel{outline:3px solid var(--gold)}#hand{direction:ltr;justify-content:center;min-height:56px}
 #log{height:180px;overflow:auto;overflow-wrap:anywhere}
 </style></head><body><main>
 <header><span class="lamp">🏮</span> 🌙 <span class="lamp">🏮</span><h1>لَمّة رمضان</h1><p>جمعتنا تحلى بلمّتنا</p></header>
 <p id="msg" role="status"></p>
-<section id="home"><h2>السلم والثعبان</h2><p>من لاعبين إلى أربعة. ادخل باسمك وابدأ اللمّة.</p>
+<section id="home"><h2>اختر اللعبة</h2><div class="row"><button class="pick on" data-g="snakes">🐍 السلم والثعبان</button><button class="pick" data-g="domino">🁫 الضومنة</button></div>
 <div class="row"><input id="name" maxlength="20" placeholder="اسمك"></div>
 <div class="row"><button data-m="create">إنشاء غرفة خاصة</button><button data-m="public">إنشاء غرفة عامة</button><button data-m="random">العب مع عشوائيين</button></div>
 <div class="row"><input id="code" maxlength="6" placeholder="رمز الغرفة"><button data-m="join">انضم بالرمز</button></div></section>
 <div id="room" hidden>
 <section><div class="row"><span>رمز الغرفة: <b id="rc"></b></span><button id="copy">نسخ</button><button id="leave">مغادرة</button></div><div id="players"></div>
-<div class="row"><button id="start">ابدأ اللعبة</button><button id="roll">🎲 ارمِ النرد</button><span id="status"></span></div><div id="board"></div></section>
+<div class="row"><button id="start">ابدأ اللعبة</button><button id="roll">🎲 ارمِ النرد</button><span id="status"></span></div><div id="board"></div><div id="domino"><div class="felt" id="table"></div><div class="row" id="hand"></div><div class="row"><button id="left">العب يسار</button><button id="right">العب يمين</button><button id="draw">اسحب / مرّر</button></div></div></section>
 <section><div id="log"></div><div class="row" id="quick"></div><form class="row" id="f"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button>إرسال</button></form></section>
 </div></main><script src="/socket.io/socket.io.js"></script><script>
 const $=id=>document.getElementById(id),io_=io();
 let you,code=sessionStorage.code,key=sessionStorage.pid||[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16)).join('');
 sessionStorage.pid=key;$('name').value=sessionStorage.name||'';
 const el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e};
+let game='snakes',sel=null,last;
 function enter(mode){
-  io_.emit('enter',{mode:mode==='public'?'create':mode,isPublic:mode==='public',name:$('name').value,key,code:code&&mode==='join'&&!$('code').value?code:$('code').value},r=>{
+  io_.emit('enter',{game,mode:mode==='public'?'create':mode,isPublic:mode==='public',name:$('name').value,key,code:code&&mode==='join'&&!$('code').value?code:$('code').value},r=>{
     if(r.error){$('msg').textContent=r.error;return home()}
     you=r.you;code=sessionStorage.code=r.code;sessionStorage.name=$('name').value;$('msg').textContent='';$('home').hidden=true;$('room').hidden=false;
   });
 }
 function home(){code='';delete sessionStorage.code;$('home').hidden=false;$('room').hidden=true;$('log').textContent=''}
+document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{game=b.dataset.g;document.querySelectorAll('[data-g]').forEach(x=>x.classList.toggle('on',x===b))});
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>enter(b.dataset.m));
 io_.on('connect',()=>{if(code){$('code').value='';enter('join')}});
 io_.on('disconnect',()=>$('msg').textContent='انقطع الاتصال، نعيد المحاولة…');
@@ -49,15 +59,43 @@ io_.on('room',r=>{
   $('players').replaceChildren(...r.players.map((p,i)=>{
     const d=el('div',`${colors[i]} ${p.name} (${p.pos})${p.id===r.host?' 👑':''}${p.online?'':' غير متصل'} `);
     if(host&&p.id!==you){const b=el('button','طرد');b.onclick=()=>io_.emit('kick',p.id);d.append(b)}return d}));
-  const cells=[];
-  for(let row=9;row>=0;row--)for(let c=0;c<10;c++){
-    const n=row*10+(row%2?10-c:c+1),d=el('div',n+(J[n]?(J[n]>n?' 🪜':' 🐍')+J[n]:''));d.className='c';
-    d.append(el('b',r.players.map((p,i)=>p.pos===n?colors[i]:'').join('')));cells.push(d)}
-  $('board').replaceChildren(...cells);
+  last=r;const snake=r.game==='snakes';$('board').hidden=!snake;$('domino').hidden=snake;
+  if(snake)$('board').innerHTML=drawBoard(r.players);else drawDomino(r);
   const cur=r.players[r.turn];
-  $('start').hidden=!host||r.started;$('start').disabled=r.players.length<2;$('roll').hidden=!r.started;$('roll').disabled=cur?.id!==you;
-  $('status').textContent=r.winner?`🎉 الفائز: ${r.winner}`:r.started?`الدور: ${cur.name}${r.last?` — ${r.last.name} رمى ${r.last.n}${r.last.jump?(r.last.jump==='up'?' 🪜':' 🐍'):''}`:''}`:'بانتظار صاحب الغرفة (لاعبان على الأقل)';
+  $('start').hidden=!host||r.started;$('start').disabled=r.players.length<2;$('roll').hidden=!r.started||!snake;$('roll').disabled=cur?.id!==you;
+  $('status').textContent=r.winner?`🎉 الفائز: ${r.winner}`:!r.started&&r.note?r.note:r.started?`الدور: ${cur.name}${r.last?` — ${r.last.name} رمى ${r.last.n}${r.last.jump?(r.last.jump==='up'?' 🪜':' 🐍'):''}`:''}`:'بانتظار صاحب الغرفة (لاعبان على الأقل)';
 });
+const xy=n=>{const row=Math.floor((n-1)/10),c=(n-1)%10;return[(row%2?9-c:c)*10+5,95-row*10]};
+function drawBoard(ps){
+  const fill=['#f6e7bd','#d9603b','#2f8f6b','#e8b33f','#3b78a8'];let o='';
+  for(let n=1;n<=100;n++){const[x,y]=xy(n);o+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="${fill[(n*3)%5]}"/><text x="${x-4.4}" y="${y-2}" font-size="2.6" fill="#111">${n}</text>`}
+  let k=0;
+  for(const[f,t]of Object.entries(J)){
+    const[x,y]=xy(+f),[u,v]=xy(t),dx=u-x,dy=v-y,len=Math.hypot(dx,dy),px=-dy/len*2,py=dx/len*2;
+    if(t>+f){
+      for(const s of[1,-1])o+=`<path d="M${x+px*s} ${y+py*s}L${u+px*s} ${v+py*s}" stroke="#6b3f17" stroke-width="1.2" stroke-linecap="round"/>`;
+      for(let i=3;i<len-1;i+=3.5){const a=x+dx*i/len,b=y+dy*i/len;o+=`<path d="M${a+px} ${b+py}L${a-px} ${b-py}" stroke="#a86b2d" stroke-width=".9"/>`}
+    }else{
+      const col=['#2e7d32','#8e24aa','#c62828','#1565c0'][k++%4],d=`M${x} ${y}C${x+dx/3+px*4} ${y+dy/3+py*4} ${x+dx*2/3-px*4} ${y+dy*2/3-py*4} ${u} ${v}`;
+      o+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ffe27a" stroke-width="1" stroke-dasharray="1 2.5"/><ellipse cx="${x}" cy="${y}" rx="2.6" ry="2.2" fill="${col}"/><circle cx="${x-1}" cy="${y-.6}" r=".55" fill="#fff"/><circle cx="${x+1}" cy="${y-.6}" r=".55" fill="#fff"/><path d="M${x} ${y+2}v2" stroke="#e00" stroke-width=".5"/>`;
+    }
+  }
+  const pc=['#e53935','#1e88e5','#43a047','#fdd835'];
+  ps.forEach((p,i)=>{const[x,y]=p.pos?xy(p.pos):[5+i*6,98];o+=`<circle cx="${x+(i%2?2:-2)}" cy="${y+(i>1?2:-1)}" r="2.2" fill="${pc[i]}" stroke="#fff" stroke-width=".7"/>`});
+  return `<svg viewBox="0 0 100 100" direction="ltr">${o}</svg>`;
+}
+const P=[[],[4],[2,6],[2,4,6],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+function tile([a,b],cls){const t=el('span','');t.className='t '+cls;for(const n of[a,b]){const h=el('span','');h.className='half';for(let i=0;i<9;i++){const d=el('i','');if(P[n].includes(i))d.className='d';h.append(d)}t.append(h)}return t}
+function drawDomino(r){
+  sel=null;
+  $('table').replaceChildren(...(r.chain||[]).map(t=>tile(t,t[0]===t[1]?'v':'h')));
+  $('hand').replaceChildren(...r.hand.map((t,i)=>{const e=tile(t,'v');e.onclick=()=>{sel=i;[...$('hand').children].forEach(x=>x.classList.toggle('sel',x===e))};return e}));
+  $('players').append(el('div',r.players.map(p=>`${p.name}: ${p.count} قطع، ${p.score} نقطة`).join(' | ')+` | السحب: ${r.stock??0}`));
+  const mine=r.started&&r.players[r.turn]?.id===you;
+  for(const id of['left','right','draw'])$(id).disabled=!mine;
+}
+const play=side=>{if(sel===null)return $('msg').textContent='اختر قطعة أولاً';$('msg').textContent='';io_.emit('play',{i:sel,side})};
+$('left').onclick=()=>play('L');$('right').onclick=()=>play('R');$('draw').onclick=()=>io_.emit('draw');
 io_.on('chat',m=>{$('log').append(el('div',`${m.name}: ${m.text}`));$('log').scrollTop=1e9});
 ['هلا والله!','يلا نبدأ!','كفو!','يا سلام!','مبروك!','ههههه!','عيد مبارك!'].forEach(t=>{const b=el('button',t);b.onclick=()=>io_.emit('chat',t);$('quick').append(b)});
 $('f').onsubmit=e=>{e.preventDefault();io_.emit('chat',$('text').value);$('text').value=''};
